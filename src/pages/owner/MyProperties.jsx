@@ -1,3 +1,7 @@
+import { useEffect, useState } from "react";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { db } from "../../firebase/firebase";
+import { summarizeByProperty, summarizeReviews } from "../../utils/reviewUtils.js";
 import { useProperties } from "../../context/PropertyContext";
 import { useNavigate } from "react-router-dom";
 import {
@@ -6,6 +10,7 @@ import {
   FaEye,
   FaCalendarCheck,
   FaHome,
+  FaStar,
 } from "react-icons/fa";
 import PropertyCard from "../../components/property/PropertyCard.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
@@ -27,6 +32,24 @@ function MyProperties() {
   }
 
   const currentUserId = currentUser?.uid || currentUser?.id || "";
+
+  // تقييمات عقاراتي
+  const [myReviews, setMyReviews] = useState([]);
+
+  useEffect(() => {
+    if (!currentUserId) return undefined;
+
+    const unsubscribe = onSnapshot(
+      query(collection(db, "reviews"), where("ownerId", "==", String(currentUserId))),
+      (snapshot) => setMyReviews(snapshot.docs.map((docSnap) => docSnap.data())),
+      (error) => console.warn("تعذر جلب التقييمات:", error?.code || error)
+    );
+
+    return unsubscribe;
+  }, [currentUserId]);
+
+  const ratingSummary = summarizeReviews(myReviews);
+  const ratingByProperty = summarizeByProperty(myReviews);
 
   // فلترة العقارات لتظهر عقارات المستخدم الحالي فقط (حسب ownerId)
   const myProperties = properties.filter(
@@ -95,6 +118,16 @@ function MyProperties() {
           <span>{isArabic ? "إجمالي المشاهدات" : "Total views"}</span>
         </div>
 
+        <div className="owner-stat-card">
+          <FaStar />
+          <strong>{ratingSummary.count ? ratingSummary.average.toFixed(1) : "—"}</strong>
+          <span>
+            {isArabic
+              ? `متوسط التقييم (${ratingSummary.count})`
+              : `Average rating (${ratingSummary.count})`}
+          </span>
+        </div>
+
         <button
           type="button"
           className="owner-stat-card owner-stat-link"
@@ -148,6 +181,11 @@ function MyProperties() {
                     <FaCalendarCheck /> {stats.requests}{" "}
                     {isArabic ? "طلب معاينة" : "requests"}
                   </span>
+                  {ratingByProperty[String(property.id)] && (
+                    <span>
+                      <FaStar /> {ratingByProperty[String(property.id)].average.toFixed(1)} ({ratingByProperty[String(property.id)].count})
+                    </span>
+                  )}
                   {stats.pending > 0 && (
                     <span className="pending">
                       {stats.pending} {isArabic ? "جديد" : "new"}

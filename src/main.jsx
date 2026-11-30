@@ -5,6 +5,7 @@ import App from "./App";
 
 import { LanguageProvider } from "./context/LanguageContext";
 import { AuthProvider } from "./context/AuthContext";
+import { ChatProvider } from "./context/ChatContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { PropertyProvider } from "./context/PropertyContext";
 
@@ -34,11 +35,15 @@ ReactDOM.createRoot(
 
         <AuthProvider>
 
-          <PropertyProvider>
+          <ChatProvider>
 
-            <App />
+            <PropertyProvider>
 
-          </PropertyProvider>
+              <App />
+
+            </PropertyProvider>
+
+          </ChatProvider>
 
         </AuthProvider>
 

@@ -23,6 +23,25 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/viewingRequests/$(requestId)).data;
     }
 
+    // حالة المحادثة بعد تنفيذ الكتابة الحالية
+    function chatAfter(chatId) {
+      return getAfter(/databases/$(database)/documents/chats/$(chatId)).data;
+    }
+
+    function isChatParty(c, sender, recipient) {
+      return (c.tenantId == sender && c.ownerId == recipient)
+          || (c.ownerId == sender && c.tenantId == recipient);
+    }
+
+    // مراجعة صالحة: مرتبطة بطلب معاينة مقبول لنفس المستأجر ونفس العقار ونفس المالك
+    function reviewRequestOk(d) {
+      let r = get(/databases/$(database)/documents/viewingRequests/$(d.requestId)).data;
+      return r.tenantId == request.auth.uid
+          && r.propertyId == d.propertyId
+          && r.ownerId == d.ownerId
+          && r.status in ['accepted', 'completed'];
+    }
+
     function isRequestParty(r, sender, recipient) {
       return (r.tenantId == sender && r.ownerId == recipient)
           || (r.ownerId == sender && r.tenantId == recipient);
@@ -156,13 +175,98 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
+    // ---------- المحادثات ----------
+    // محادثة واحدة لكل مستأجر لكل عقار (المعرّف = idالعقار_idالمستأجر). يراها طرفاها فقط
+    match /chats/{chatId} {
+      // resource == null يسمح بالتحقق من "هل المحادثة موجودة؟" قبل إنشائها
+      allow read: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.participants);
+
+      // المستأجر فقط يبدأ المحادثة، مع مالك العقار الحقيقي
+      allow create: if signedIn() && verified()
+        && isTenantAccount()
+        && request.resource.data.keys().hasOnly([
+             'propertyId', 'propertyTitle', 'ownerId', 'ownerName', 'tenantId', 'tenantName',
+             'participants', 'lastMessage', 'lastMessageAt', 'lastSenderId',
+             'ownerReadAt', 'tenantReadAt', 'createdAt'
+           ])
+        && request.resource.data.tenantId == request.auth.uid
+        && request.resource.data.ownerId != request.auth.uid
+        && request.resource.data.participants == [request.resource.data.ownerId, request.auth.uid]
+        && chatId == request.resource.data.propertyId + '_' + request.auth.uid
+        && get(/databases/$(database)/documents/properties/$(request.resource.data.propertyId)).data.ownerId
+             == request.resource.data.ownerId;
+
+      // كل طرف يحدّث آخر رسالة وحقل "آخر قراءة" الخاص به فقط
+      allow update: if signedIn() && verified()
+        && (
+          (resource.data.tenantId == request.auth.uid
+            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'tenantReadAt']))
+          ||
+          (resource.data.ownerId == request.auth.uid
+            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'ownerReadAt']))
+        )
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSenderId'])
+            || request.resource.data.lastSenderId == request.auth.uid);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+
+        // getAfter: لأن أول رسالة قد تُكتب في نفس العملية مع تحديث المحادثة
+        allow create: if signedIn() && verified()
+          && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 1000;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- التقييمات ----------
+    // القراءة للجميع. المستأجر الذي عاين العقار فقط يقيّم (مرة واحدة ويقدر يعدّل أو يحذف)
+    match /reviews/{reviewId} {
+      allow read: if true;
+
+      allow create: if signedIn() && verified()
+        && isTenantAccount()
+        && request.resource.data.keys().hasOnly([
+             'propertyId', 'ownerId', 'tenantId', 'tenantName', 'rating',
+             'comment', 'requestId', 'createdAt', 'updatedAt'
+           ])
+        && reviewId == request.resource.data.propertyId + '_' + request.auth.uid
+        && request.resource.data.tenantId == request.auth.uid
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 500
+        && reviewRequestOk(request.resource.data);
+
+      allow update: if signedIn() && verified()
+        && resource.data.tenantId == request.auth.uid
+        && onlyChanges(['rating', 'comment', 'updatedAt'])
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.comment is string
+        && request.resource.data.comment.size() <= 500;
+
+      allow delete: if signedIn() && resource.data.tenantId == request.auth.uid;
+    }
+
     // ---------- الإشعارات ----------
     // يقرأها ويعدّلها (مقروء/غير مقروء) صاحبها فقط
     match /notifications/{notificationId} {
       allow read: if signedIn()
         && resource.data.userId == request.auth.uid;
 
-      // لا يمكن إنشاء إشعار إلا بين طرفي طلب معاينة حقيقي، ويتوافق نوعه مع حالة الطلب
+      // لا يمكن إنشاء إشعار إلا بين طرفي طلب معاينة أو محادثة حقيقية
       allow create: if signedIn() && verified()
         && request.resource.data.keys().hasOnly([
              'userId', 'fromUserId', 'type', 'requestId', 'propertyId',
@@ -170,13 +274,23 @@ service cloud.firestore {
            ])
         && request.resource.data.fromUserId == request.auth.uid
         && request.resource.data.read == false
-        && isRequestParty(
-             requestAfter(request.resource.data.requestId),
-             request.auth.uid,
-             request.resource.data.userId)
-        && typeMatchesStatus(
-             request.resource.data.type,
-             requestAfter(request.resource.data.requestId).status);
+        && (
+          // رسالة جديدة: بين طرفي محادثة حقيقية (requestId = معرّف المحادثة)
+          (request.resource.data.type == 'chat_message'
+            && isChatParty(
+                 chatAfter(request.resource.data.requestId),
+                 request.auth.uid,
+                 request.resource.data.userId))
+          ||
+          // طلب معاينة: بين طرفي الطلب، ويتوافق نوع الإشعار مع حالة الطلب
+          (isRequestParty(
+               requestAfter(request.resource.data.requestId),
+               request.auth.uid,
+               request.resource.data.userId)
+            && typeMatchesStatus(
+                 request.resource.data.type,
+                 requestAfter(request.resource.data.requestId).status))
+        );
 
       allow update: if signedIn()
         && resource.data.userId == request.auth.uid

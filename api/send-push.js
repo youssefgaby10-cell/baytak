@@ -128,6 +128,12 @@ function buildMessage(type, data) {
   const title = data.propertyTitle || "عقار";
 
   switch (type) {
+    case "chat_message":
+      return {
+        title: "رسالة جديدة",
+        body: `${data.actorName || "مستخدم"} أرسل لك رسالة بخصوص "${title}"`,
+        url: `/chat/${data.chatId}`,
+      };
     case "viewing_request":
       return {
         title: "طلب معاينة جديد",
@@ -283,6 +289,7 @@ export default async function handler(req, res) {
     const message = buildMessage(str(fields, "type"), {
       propertyTitle: str(fields, "propertyTitle"),
       actorName: str(fields, "actorName"),
+      chatId: str(fields, "requestId"),
     });
 
     if (!message) return res.status(400).json({ error: "Unknown type" });

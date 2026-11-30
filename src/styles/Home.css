@@ -995,3 +995,10 @@ body{
     transition: none;
   }
 }
+
+/* أزرار الهيدر (الإشعارات + الرسائل) */
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}

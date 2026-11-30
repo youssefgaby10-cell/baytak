@@ -195,6 +195,7 @@ export function PropertyProvider({ children }) {
       ).trim();
       const propertyData = {
         ...propertyWithoutId,
+        ownerName: user?.fullName || user?.name || "",
         ownerId: getUserId(user),
         category: newProperty.category || "Residential",
         features: withFeatures(newProperty.features),

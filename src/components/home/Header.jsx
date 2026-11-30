@@ -1,15 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { FaBell, FaUserCircle } from "react-icons/fa";
+import { FaBell, FaCommentDots, FaUserCircle } from "react-icons/fa";
 
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useProperties } from "../../context/PropertyContext";
+import { useChats } from "../../context/ChatContext";
 
 function Header() {
   const { t } = useLanguage();
   const { loading: authLoading, user: authUser } = useAuth();
   const { unreadNotificationsCount } = useProperties();
+  const { unreadChatsCount } = useChats();
   const navigate = useNavigate();
 
   const [profileImage, setProfileImage] = useState("");
@@ -89,7 +91,8 @@ function Header() {
   return (
     <header className="home-header">
 
-      <button
+      <div className="header-actions">
+        <button
         type="button"
         className="notification-btn"
         aria-label={t.notifications}
@@ -99,6 +102,17 @@ function Header() {
         {/* النقطة الحمراء تظهر عند وجود إشعار غير مقروء */}
         {showNotificationDot && <span className="notification-dot"></span>}
       </button>
+
+        <button
+          type="button"
+          className="notification-btn"
+          aria-label="الرسائل"
+          onClick={() => navigate("/messages")}
+        >
+          <FaCommentDots />
+          {unreadChatsCount > 0 && <span className="notification-dot"></span>}
+        </button>
+      </div>
 
       <div
         className="user-info"

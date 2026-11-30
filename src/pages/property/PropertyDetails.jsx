@@ -23,6 +23,8 @@ import { doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase/firebase";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useAuth } from "../../context/AuthContext.jsx";
+import { useChats } from "../../context/ChatContext.jsx";
+import PropertyReviews from "../../components/property/PropertyReviews";
 import { getPropertyTypeLabel } from "../../utils/propertySearch.js";
 import { isValidPhone, toWhatsappNumber } from "../../utils/phone.js";
 import "../../styles/PropertyDetails.css";
@@ -59,6 +61,8 @@ function PropertyDetails() {
   const [requestSuccess, setRequestSuccess] = useState(false);
 
   const { user: authUser } = useAuth();
+  const { getOrCreateChat } = useChats();
+  const [openingChat, setOpeningChat] = useState(false);
   const [activeImage, setActiveImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
@@ -228,6 +232,22 @@ function PropertyDetails() {
       }
     } finally {
       sendingRequestRef.current = false;
+    }
+  };
+
+  // مراسلة المالك داخل الموقع (تفتح المحادثة أو تنشئها)
+  const handleOpenChat = async () => {
+    if (openingChat) return;
+
+    setOpeningChat(true);
+    const result = await getOrCreateChat(currentProperty);
+    setOpeningChat(false);
+
+    if (result.success) {
+      navigate(`/chat/${result.chatId}`);
+    } else {
+      setRequestMessage(result.message || "تعذر فتح المحادثة.");
+      setRequestSuccess(false);
     }
   };
 
@@ -485,6 +505,8 @@ function PropertyDetails() {
           </section>
         )}
 
+        <PropertyReviews property={currentProperty} />
+
         {isTenant && (
           <section className="viewing-request-section">
             <h3>
@@ -602,6 +624,17 @@ function PropertyDetails() {
                 {t.chat}
               </button>
             </>
+          )}
+
+          {authUser && isTenant && !isOwnProperty && (
+            <button
+              className="chat-btn"
+              onClick={handleOpenChat}
+              disabled={openingChat}
+            >
+              <FaCommentDots />
+              راسل المالك
+            </button>
           )}
 
           <button

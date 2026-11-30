@@ -68,6 +68,14 @@ function Notifications() {
             : `The owner declined your viewing request for "${title}".`,
         };
 
+      case "chat_message":
+        return {
+          heading: isArabic ? "رسالة جديدة" : "New message",
+          text: isArabic
+            ? `${actor} أرسل لك رسالة بخصوص "${title}".`
+            : `${actor} sent you a message about "${title}".`,
+        };
+
       case "viewing_cancelled":
         return {
           heading: isArabic ? "تم إلغاء طلب معاينة" : "Viewing request cancelled",
@@ -89,7 +97,11 @@ function Notifications() {
       await markNotificationRead(notification.id);
     }
 
-    const target = NOTIFICATION_TARGETS[notification.type];
+    const target =
+      notification.type === "chat_message"
+        ? `/chat/${notification.requestId}`
+        : NOTIFICATION_TARGETS[notification.type];
+
     if (target) navigate(target);
   };
 

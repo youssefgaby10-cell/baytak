@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { FaArrowLeft, FaArrowRight, FaPaperPlane } from "react-icons/fa";
+import {
+  collection,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+} from "firebase/firestore";
+import { db } from "../../firebase/firebase.js";
+import { useAuth } from "../../context/AuthContext.jsx";
+import { useLanguage } from "../../context/LanguageContext.jsx";
+import { useChats } from "../../context/ChatContext.jsx";
+import { useProperties } from "../../context/PropertyContext";
+import { formatChatTime, getOtherParty } from "../../utils/chatUtils.js";
+import "../../styles/Chat.css";
+
+function ChatPage() {
+  const { chatId } = useParams();
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const { language } = useLanguage();
+  const isArabic = language === "ar";
+
+  const { chats, chatsLoaded, sendMessage, markChatRead } = useChats();
+  const { notifications, markNotificationRead } = useProperties();
+
+  const uid = user?.uid;
+  const chat = chats.find((item) => item.id === chatId);
+  const other = chat ? getOtherParty(chat, uid) : null;
+
+  const [messages, setMessages] = useState([]);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  const bottomRef = useRef(null);
+
+  // رسائل المحادثة بشكل لحظي (آخر 100 رسالة)
+  useEffect(() => {
+    if (!chatId || !chat) return undefined;
+
+    const unsubscribe = onSnapshot(
+      query(
+        collection(db, "chats", chatId, "messages"),
+        orderBy("createdAt", "desc"),
+        limit(100)
+      ),
+      (snapshot) => {
+        setMessages(
+          snapshot.docs
+            .map((docSnap) => ({ ...docSnap.data(), id: docSnap.id }))
+            .reverse()
+        );
+      },
+      (snapshotError) => console.error("خطأ في جلب الرسائل:", snapshotError)
+    );
+
+    return unsubscribe;
+    // المحادثة نفسها تتغير مع كل رسالة، فنعتمد على وجودها فقط
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, Boolean(chat)]);
+
+  // تحديد المحادثة (وإشعاراتها) كمقروءة عند فتحها أو وصول رسالة جديدة
+  useEffect(() => {
+    if (!chat) return;
+
+    markChatRead(chat);
+
+    notifications
+      .filter(
+        (item) =>
+          item.type === "chat_message" && item.requestId === chatId && !item.read
+      )
+      .forEach((item) => markNotificationRead(item.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat?.lastMessageAt, chatId]);
+
+  // النزول لآخر رسالة
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length]);
+
+  const goBack = () => {
+    if (window.history.state?.idx > 0) navigate(-1);
+    else navigate("/messages");
+  };
+
+  const handleSend = async () => {
+    if (!chat || sending || !text.trim()) return;
+
+    setSending(true);
+    setError("");
+
+    const result = await sendMessage(chat, text);
+
+    if (result.success) {
+      setText("");
+    } else {
+      setError(
+        isArabic
+          ? "تعذر إرسال الرسالة. حاول مرة أخرى."
+          : "Could not send the message. Please try again."
+      );
+    }
+
+    setSending(false);
+  };
+
+  const handleKeyDown = (event) => {
+    // Enter للإرسال، و Shift+Enter لسطر جديد
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      handleSend();
+    }
+  };
+
+  const BackIcon = isArabic ? FaArrowRight : FaArrowLeft;
+
+  if (!chat) {
+    return (
+      <div className="chat-page" dir={isArabic ? "rtl" : "ltr"}>
+        <header className="chat-header">
+          <button type="button" onClick={goBack} aria-label={isArabic ? "رجوع" : "Back"}>
+            <BackIcon />
+          </button>
+          <div className="chat-header-text">
+            <strong>{isArabic ? "المحادثة" : "Chat"}</strong>
+          </div>
+        </header>
+
+        <p className="chat-empty">
+          {chatsLoaded
+            ? isArabic
+              ? "هذه المحادثة غير موجودة أو ليس لديك صلاحية لفتحها."
+              : "This conversation does not exist or you do not have access."
+            : "..."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chat-page" dir={isArabic ? "rtl" : "ltr"}>
+      <header className="chat-header">
+        <button type="button" onClick={goBack} aria-label={isArabic ? "رجوع" : "Back"}>
+          <BackIcon />
+        </button>
+
+        <div className="chat-header-text">
+          <strong>{other.name}</strong>
+          <button
+            type="button"
+            className="chat-property-link"
+            onClick={() => navigate(`/property/${chat.propertyId}`)}
+          >
+            {chat.propertyTitle || (isArabic ? "عرض العقار" : "View property")}
+          </button>
+        </div>
+      </header>
+
+      <div className="chat-messages">
+        {messages.length === 0 && (
+          <p className="chat-empty">
+            {isArabic
+              ? "ابدأ المحادثة بإرسال رسالة."
+              : "Start the conversation by sending a message."}
+          </p>
+        )}
+
+        {messages.map((message) => {
+          const mine = message.senderId === uid;
+
+          return (
+            <div key={message.id} className={mine ? "chat-bubble mine" : "chat-bubble theirs"}>
+              <span className="chat-text" dir="auto">
+                {message.text}
+              </span>
+              <small>{formatChatTime(message.createdAt, isArabic)}</small>
+            </div>
+          );
+        })}
+
+        <div ref={bottomRef} />
+      </div>
+
+      {error && <p className="chat-error">{error}</p>}
+
+      <div className="chat-composer">
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={handleKeyDown}
+          rows={1}
+          maxLength={1000}
+          placeholder={isArabic ? "اكتب رسالتك..." : "Type your message..."}
+          aria-label={isArabic ? "الرسالة" : "Message"}
+        />
+
+        <button
+          type="button"
+          onClick={handleSend}
+          disabled={sending || !text.trim()}
+          aria-label={isArabic ? "إرسال" : "Send"}
+        >
+          <FaPaperPlane />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default ChatPage;

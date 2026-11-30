@@ -26,6 +26,8 @@ const PrivacyPolicy = lazy(() => import("../pages/home/PrivacyPolicy"));
 const ContactUs = lazy(() => import("../pages/home/ContactUs"));
 const AboutApp = lazy(() => import("../pages/home/AboutApp"));
 const Notifications = lazy(() => import("../pages/home/Notifications"));
+const ChatPage = lazy(() => import("../pages/chat/ChatPage"));
+const Messages = lazy(() => import("../pages/chat/Messages"));
 
 const Profile = lazy(() => import("../pages/profile/Profile"));
 const MyProperties = lazy(() => import("../pages/owner/MyProperties"));
@@ -89,6 +91,8 @@ function AppRoutes() {
         <Route path="/property-details" element={<PropertyDetails />} />
         <Route path="/favorites" element={protectedPage(Favorites)} />
         <Route path="/notifications" element={protectedPage(Notifications)} />
+        <Route path="/messages" element={protectedPage(Messages)} />
+        <Route path="/chat/:chatId" element={protectedPage(ChatPage)} />
 
         <Route path="/profile" element={protectedPage(Profile)} />
         <Route path="/edit-profile" element={protectedPage(EditProfile)} />
