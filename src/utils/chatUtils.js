@@ -50,3 +50,22 @@ export function formatChatTime(value, isArabic = true) {
     ? { hour: "numeric", minute: "2-digit" }
     : { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
+
+// رسالة كلها إيموجي (حتى 3)؟ نعرضها بحجم أكبر
+export function isEmojiOnly(text) {
+  const value = String(text || "").trim();
+
+  if (!value) return false;
+
+  const graphemes =
+    typeof Intl !== "undefined" && Intl.Segmenter
+      ? Array.from(
+          new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value),
+          (part) => part.segment
+        )
+      : Array.from(value);
+
+  if (graphemes.length > 3) return false;
+
+  return graphemes.every((grapheme) => /\p{Extended_Pictographic}/u.test(grapheme));
+}

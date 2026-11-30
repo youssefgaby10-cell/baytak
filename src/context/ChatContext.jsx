@@ -127,7 +127,10 @@ export function ChatProvider({ children }) {
   // إرسال رسالة (الرسالة + تحديث المحادثة + إشعار للطرف الآخر في عملية واحدة)
   const sendMessage = useCallback(
     async (chat, text) => {
-      const message = String(text || "").trim().slice(0, MAX_MESSAGE_LENGTH);
+      // نقص بالحروف الكاملة (وليس وحدات UTF-16) حتى لا يُقطع إيموجي في المنتصف
+      const message = Array.from(String(text || "").trim())
+        .slice(0, MAX_MESSAGE_LENGTH)
+        .join("");
 
       if (!uid || !chat?.id || !message) {
         return { success: false };
@@ -147,7 +150,7 @@ export function ChatProvider({ children }) {
         });
 
         batch.update(doc(db, "chats", chat.id), {
-          lastMessage: message.slice(0, 120),
+          lastMessage: Array.from(message).slice(0, 120).join(""),
           lastMessageAt: now,
           lastSenderId: uid,
           [getReadKey(chat, uid)]: now,

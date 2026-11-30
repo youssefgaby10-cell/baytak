@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { FaArrowLeft, FaArrowRight, FaPaperPlane } from "react-icons/fa";
+import { FaArrowLeft, FaArrowRight, FaPaperPlane, FaRegSmile } from "react-icons/fa";
 import {
   collection,
   limit,
@@ -13,7 +13,8 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useChats } from "../../context/ChatContext.jsx";
 import { useProperties } from "../../context/PropertyContext";
-import { formatChatTime, getOtherParty } from "../../utils/chatUtils.js";
+import { formatChatTime, getOtherParty, isEmojiOnly } from "../../utils/chatUtils.js";
+import EmojiPicker from "../../components/chat/EmojiPicker";
 import "../../styles/Chat.css";
 
 function ChatPage() {
@@ -36,6 +37,8 @@ function ChatPage() {
   const [error, setError] = useState("");
 
   const bottomRef = useRef(null);
+  const textareaRef = useRef(null);
+  const [showEmoji, setShowEmoji] = useState(false);
 
   // رسائل المحادثة بشكل لحظي (آخر 100 رسالة)
   useEffect(() => {
@@ -108,6 +111,25 @@ function ChatPage() {
     setSending(false);
   };
 
+  // إدراج الإيموجي مكان المؤشر داخل الرسالة
+  const insertEmoji = (emoji) => {
+    const field = textareaRef.current;
+    const start = field?.selectionStart ?? text.length;
+    const end = field?.selectionEnd ?? text.length;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+
+    if (Array.from(next).length > 1000) return;
+
+    setText(next);
+
+    requestAnimationFrame(() => {
+      if (!field) return;
+      field.focus();
+      const position = start + emoji.length;
+      field.setSelectionRange(position, position);
+    });
+  };
+
   const handleKeyDown = (event) => {
     // Enter للإرسال، و Shift+Enter لسطر جديد
     if (event.key === "Enter" && !event.shiftKey) {
@@ -173,7 +195,10 @@ function ChatPage() {
           const mine = message.senderId === uid;
 
           return (
-            <div key={message.id} className={mine ? "chat-bubble mine" : "chat-bubble theirs"}>
+            <div
+              key={message.id}
+              className={`chat-bubble ${mine ? "mine" : "theirs"}${isEmojiOnly(message.text) ? " emoji-only" : ""}`}
+            >
               <span className="chat-text" dir="auto">
                 {message.text}
               </span>
@@ -187,25 +212,47 @@ function ChatPage() {
 
       {error && <p className="chat-error">{error}</p>}
 
-      <div className="chat-composer">
-        <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={handleKeyDown}
-          rows={1}
-          maxLength={1000}
-          placeholder={isArabic ? "اكتب رسالتك..." : "Type your message..."}
-          aria-label={isArabic ? "الرسالة" : "Message"}
-        />
+      <div className="chat-composer-wrap">
+        {showEmoji && (
+          <EmojiPicker
+            onSelect={insertEmoji}
+            onClose={() => setShowEmoji(false)}
+            isArabic={isArabic}
+          />
+        )}
 
-        <button
-          type="button"
-          onClick={handleSend}
-          disabled={sending || !text.trim()}
-          aria-label={isArabic ? "إرسال" : "Send"}
-        >
-          <FaPaperPlane />
-        </button>
+        <div className="chat-composer">
+          <button
+            type="button"
+            className="chat-emoji-btn"
+            onClick={() => setShowEmoji((value) => !value)}
+            aria-label={isArabic ? "إيموجي" : "Emoji"}
+            aria-expanded={showEmoji}
+          >
+            <FaRegSmile />
+          </button>
+
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={handleKeyDown}
+            rows={1}
+            dir="auto"
+            maxLength={1000}
+            placeholder={isArabic ? "اكتب رسالتك..." : "Type your message..."}
+            aria-label={isArabic ? "الرسالة" : "Message"}
+          />
+
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={sending || !text.trim()}
+            aria-label={isArabic ? "إرسال" : "Send"}
+          >
+            <FaPaperPlane />
+          </button>
+        </div>
       </div>
     </div>
   );
