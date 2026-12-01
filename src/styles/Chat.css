@@ -405,3 +405,126 @@ html.dark-mode .emoji-tabs {
 html.dark-mode .chat-bubble.emoji-only small {
   color: #aab4c5;
 }
+
+/* ===========================
+   الرسائل الصوتية
+=========================== */
+
+.chat-composer {
+  position: relative;
+}
+
+.voice-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 200px;
+}
+
+.chat-bubble .voice-play {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  background: #2563eb;
+  color: #fff;
+}
+
+.chat-bubble.mine .voice-play {
+  background: #fff;
+  color: #2563eb;
+}
+
+.voice-track {
+  flex: 1;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(37, 99, 235, 0.2);
+  overflow: hidden;
+  direction: ltr;
+}
+
+.voice-track-fill {
+  height: 100%;
+  background: #2563eb;
+  transition: width 0.2s linear;
+}
+
+.chat-bubble.mine .voice-track {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.chat-bubble.mine .voice-track-fill {
+  background: #fff;
+}
+
+.voice-duration {
+  font-size: 12px;
+  min-width: 34px;
+  text-align: end;
+  opacity: 0.85;
+}
+
+/* شريط التسجيل (يغطي خانة الكتابة أثناء التسجيل) */
+
+.voice-bar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 14px;
+  background: #fff;
+  z-index: 5;
+}
+
+.chat-composer .voice-cancel {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+.chat-composer .voice-send {
+  background: #16a34a;
+}
+
+.voice-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #111827;
+}
+
+.voice-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: voice-pulse 1s ease-in-out infinite;
+}
+
+@keyframes voice-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.8); }
+}
+
+html.dark-mode .voice-bar {
+  background: #151a26;
+}
+
+html.dark-mode .voice-timer {
+  color: #f1f5f9;
+}
+
+html.dark-mode .chat-composer .voice-cancel {
+  background: #3b1717;
+  color: #fca5a5;
+}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../firebase/firebase";
 import { summarizeByProperty, summarizeReviews } from "../../utils/reviewUtils.js";
 import { useProperties } from "../../context/PropertyContext";
@@ -47,6 +47,25 @@ function MyProperties() {
 
     return unsubscribe;
   }, [currentUserId]);
+
+  // العقارات القديمة بدون اسم مالك: نكمّلها من ملفي الشخصي مرة واحدة (يظهر الاسم في المحادثات)
+  useEffect(() => {
+    const ownerName = currentUser?.fullName || currentUser?.name || "";
+
+    if (!ownerName || !currentUserId) return;
+
+    properties
+      .filter(
+        (property) =>
+          String(property.ownerId) === String(currentUserId) && !property.ownerName
+      )
+      .forEach((property) => {
+        updateDoc(doc(db, "properties", String(property.id)), { ownerName }).catch(
+          () => {}
+        );
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [properties.length, currentUserId]);
 
   const ratingSummary = summarizeReviews(myReviews);
   const ratingByProperty = summarizeByProperty(myReviews);

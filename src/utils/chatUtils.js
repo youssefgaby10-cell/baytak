@@ -7,13 +7,36 @@ export const buildChatId = (propertyId, tenantId) => `${propertyId}_${tenantId}`
 export const getReadKey = (chat, uid) =>
   uid === chat?.tenantId ? "tenantReadAt" : "ownerReadAt";
 
-// الطرف الآخر في المحادثة
-export function getOtherParty(chat, uid) {
-  if (uid === chat?.tenantId) {
-    return { id: chat.ownerId, name: chat.ownerName || "المالك" };
-  }
+// حقل اسمي أنا داخل المحادثة
+export const getNameKey = (chat, uid) =>
+  uid === chat?.tenantId ? "tenantName" : "ownerName";
 
-  return { id: chat?.tenantId, name: chat?.tenantName || "المستأجر" };
+// الطرف الآخر: الاسم الحقيقي + الدور بين قوسين، مثل: منى (مالك)
+export function getOtherParty(chat, uid, isArabic = true, fallbackOwnerName = "") {
+  const otherIsOwner = uid === chat?.tenantId;
+
+  const roleLabel = otherIsOwner
+    ? isArabic ? "مالك" : "Owner"
+    : isArabic ? "مستأجر" : "Tenant";
+
+  const name = String(
+    (otherIsOwner ? chat?.ownerName || fallbackOwnerName : chat?.tenantName) || ""
+  ).trim();
+
+  return {
+    id: otherIsOwner ? chat?.ownerId : chat?.tenantId,
+    name,
+    role: otherIsOwner ? "owner" : "tenant",
+    roleLabel,
+    displayName: name ? `${name} (${roleLabel})` : roleLabel,
+  };
+}
+
+// مدة بصيغة 0:07
+export function formatDuration(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const minutes = Math.floor(total / 60);
+  return `${minutes}:${String(total % 60).padStart(2, "0")}`;
 }
 
 // هل في رسالة غير مقروءة بالنسبة لهذا المستخدم؟

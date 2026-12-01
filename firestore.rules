@@ -197,14 +197,14 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/properties/$(request.resource.data.propertyId)).data.ownerId
              == request.resource.data.ownerId;
 
-      // كل طرف يحدّث آخر رسالة وحقل "آخر قراءة" الخاص به فقط
+      // كل طرف يحدّث آخر رسالة وحقل "آخر قراءة" واسمه هو فقط
       allow update: if signedIn() && verified()
         && (
           (resource.data.tenantId == request.auth.uid
-            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'tenantReadAt']))
+            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'tenantReadAt', 'tenantName']))
           ||
           (resource.data.ownerId == request.auth.uid
-            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'ownerReadAt']))
+            && onlyChanges(['lastMessage', 'lastMessageAt', 'lastSenderId', 'ownerReadAt', 'ownerName']))
         )
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['lastSenderId'])
             || request.resource.data.lastSenderId == request.auth.uid);
@@ -218,11 +218,39 @@ service cloud.firestore {
         // getAfter: لأن أول رسالة قد تُكتب في نفس العملية مع تحديث المحادثة
         allow create: if signedIn() && verified()
           && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants
-          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'type', 'duration'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
-          && request.resource.data.text.size() >= 1
-          && request.resource.data.text.size() <= 1000;
+          && (
+            // رسالة نصية
+            (!('type' in request.resource.data)
+              && request.resource.data.text.size() >= 1
+              && request.resource.data.text.size() <= 1000)
+            ||
+            // رسالة صوتية (التسجيل نفسه في مستند voices بنفس المعرّف)
+            (request.resource.data.type == 'voice'
+              && request.resource.data.text == ''
+              && request.resource.data.duration is number
+              && request.resource.data.duration > 0
+              && request.resource.data.duration <= 61)
+          );
+
+        allow update, delete: if false;
+      }
+
+      // تسجيلات الرسائل الصوتية (base64). تُقرأ فقط عند الضغط على تشغيل
+      match /voices/{voiceId} {
+        allow read: if signedIn()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+
+        allow create: if signedIn() && verified()
+          && request.auth.uid in getAfter(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && request.resource.data.keys().hasOnly(['senderId', 'data', 'mime'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.data is string
+          && request.resource.data.data.size() > 0
+          && request.resource.data.data.size() <= 800000
+          && request.resource.data.mime in ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/aac', 'audio/x-m4a'];
 
         allow update, delete: if false;
       }

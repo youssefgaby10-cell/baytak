@@ -15,6 +15,8 @@ import { useChats } from "../../context/ChatContext.jsx";
 import { useProperties } from "../../context/PropertyContext";
 import { formatChatTime, getOtherParty, isEmojiOnly } from "../../utils/chatUtils.js";
 import EmojiPicker from "../../components/chat/EmojiPicker";
+import VoiceRecorder from "../../components/chat/VoiceRecorder";
+import VoiceMessage from "../../components/chat/VoiceMessage";
 import "../../styles/Chat.css";
 
 function ChatPage() {
@@ -24,12 +26,18 @@ function ChatPage() {
   const { language } = useLanguage();
   const isArabic = language === "ar";
 
-  const { chats, chatsLoaded, sendMessage, markChatRead } = useChats();
-  const { notifications, markNotificationRead } = useProperties();
+  const { chats, chatsLoaded, sendMessage, sendVoice, refreshMyName, markChatRead } = useChats();
+  const { notifications, markNotificationRead, properties } = useProperties();
 
   const uid = user?.uid;
   const chat = chats.find((item) => item.id === chatId);
-  const other = chat ? getOtherParty(chat, uid) : null;
+  // لو اسم المالك لسه مش مخزّن في المحادثة نجيبه من بيانات العقار
+  const chatProperty = chat
+    ? properties.find((item) => String(item.id) === String(chat.propertyId))
+    : null;
+  const other = chat
+    ? getOtherParty(chat, uid, isArabic, chatProperty?.ownerName || "")
+    : null;
 
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -80,6 +88,12 @@ function ChatPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chat?.lastMessageAt, chatId]);
 
+  // تحديث اسمي داخل المحادثة لو اتغير في ملفي الشخصي
+  useEffect(() => {
+    if (chat) refreshMyName(chat);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatId, Boolean(chat)]);
+
   // النزول لآخر رسالة
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -109,6 +123,14 @@ function ChatPage() {
     }
 
     setSending(false);
+  };
+
+  const handleSendVoice = async (voice) => {
+    const result = await sendVoice(chat, voice);
+
+    if (!result.success) {
+      throw new Error(result.reason || "voice failed");
+    }
   };
 
   // إدراج الإيموجي مكان المؤشر داخل الرسالة
@@ -171,7 +193,7 @@ function ChatPage() {
         </button>
 
         <div className="chat-header-text">
-          <strong>{other.name}</strong>
+          <strong>{other.displayName}</strong>
           <button
             type="button"
             className="chat-property-link"
@@ -199,9 +221,13 @@ function ChatPage() {
               key={message.id}
               className={`chat-bubble ${mine ? "mine" : "theirs"}${isEmojiOnly(message.text) ? " emoji-only" : ""}`}
             >
-              <span className="chat-text" dir="auto">
-                {message.text}
-              </span>
+              {message.type === "voice" ? (
+                <VoiceMessage chatId={chatId} message={message} isArabic={isArabic} />
+              ) : (
+                <span className="chat-text" dir="auto">
+                  {message.text}
+                </span>
+              )}
               <small>{formatChatTime(message.createdAt, isArabic)}</small>
             </div>
           );
@@ -244,14 +270,22 @@ function ChatPage() {
             aria-label={isArabic ? "الرسالة" : "Message"}
           />
 
-          <button
-            type="button"
-            onClick={handleSend}
-            disabled={sending || !text.trim()}
-            aria-label={isArabic ? "إرسال" : "Send"}
-          >
-            <FaPaperPlane />
-          </button>
+          {text.trim() ? (
+            <button
+              type="button"
+              onClick={handleSend}
+              disabled={sending}
+              aria-label={isArabic ? "إرسال" : "Send"}
+            >
+              <FaPaperPlane />
+            </button>
+          ) : (
+            <VoiceRecorder
+              onSend={handleSendVoice}
+              onError={setError}
+              isArabic={isArabic}
+            />
+          )}
         </div>
       </div>
     </div>

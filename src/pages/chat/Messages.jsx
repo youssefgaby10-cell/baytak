@@ -3,6 +3,7 @@ import { FaArrowLeft, FaArrowRight, FaCommentDots } from "react-icons/fa";
 import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useChats } from "../../context/ChatContext.jsx";
+import { useProperties } from "../../context/PropertyContext";
 import { formatChatTime, getOtherParty, isChatUnread } from "../../utils/chatUtils.js";
 import { useSeo } from "../../utils/useSeo.js";
 import "../../styles/Chat.css";
@@ -13,6 +14,7 @@ function Messages() {
   const { language } = useLanguage();
   const isArabic = language === "ar";
   const { chats, chatsLoaded } = useChats();
+  const { properties } = useProperties();
 
   useSeo({ title: "الرسائل | Baytak", noindex: true });
 
@@ -54,7 +56,9 @@ function Messages() {
 
       <ul className="chat-list">
         {visibleChats.map((chat) => {
-          const other = getOtherParty(chat, uid);
+          const ownerFallback =
+            properties.find((item) => String(item.id) === String(chat.propertyId))?.ownerName || "";
+          const other = getOtherParty(chat, uid, isArabic, ownerFallback);
           const unread = isChatUnread(chat, uid);
 
           return (
@@ -65,12 +69,12 @@ function Messages() {
                 onClick={() => navigate(`/chat/${chat.id}`)}
               >
                 <span className="chat-avatar" aria-hidden="true">
-                  {(other.name || "?").trim().charAt(0).toUpperCase()}
+                  {(other.name || other.roleLabel || "?").trim().charAt(0).toUpperCase()}
                 </span>
 
                 <span className="chat-list-body">
                   <span className="chat-list-top">
-                    <strong>{other.name}</strong>
+                    <strong>{other.displayName}</strong>
                     <small>{formatChatTime(chat.lastMessageAt, isArabic)}</small>
                   </span>
 

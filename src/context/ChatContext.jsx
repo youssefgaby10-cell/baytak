@@ -15,6 +15,7 @@ import { useAuth } from "./AuthContext.jsx";
 import { sendPush } from "../services/sendPush.js";
 import {
   buildChatId,
+  getNameKey,
   getReadKey,
   isChatUnread,
   recipientHasPendingFromMe,
@@ -23,6 +24,7 @@ import {
 const ChatContext = createContext(null);
 
 const MAX_MESSAGE_LENGTH = 1000;
+const MAX_VOICE_BASE64_LENGTH = 750000; // أقل من حد مستند Firestore (1MB)
 
 const readCachedName = () => {
   try {
@@ -124,36 +126,38 @@ export function ChatProvider({ children }) {
     [uid]
   );
 
-  // إرسال رسالة (الرسالة + تحديث المحادثة + إشعار للطرف الآخر في عملية واحدة)
-  const sendMessage = useCallback(
-    async (chat, text) => {
-      // نقص بالحروف الكاملة (وليس وحدات UTF-16) حتى لا يُقطع إيموجي في المنتصف
-      const message = Array.from(String(text || "").trim())
-        .slice(0, MAX_MESSAGE_LENGTH)
-        .join("");
-
-      if (!uid || !chat?.id || !message) {
-        return { success: false };
-      }
+  // كتابة رسالة (نص أو صوت) + تحديث المحادثة + إشعار للطرف الآخر في عملية واحدة
+  const commitMessage = useCallback(
+    async (chat, { fields, preview, voice }) => {
+      if (!uid || !chat?.id) return { success: false };
 
       const now = new Date().toISOString();
       const otherId = uid === chat.tenantId ? chat.ownerId : chat.tenantId;
-      const myName = readCachedName() || "مستخدم";
+      const myName = readCachedName();
 
       try {
         const batch = writeBatch(db);
 
-        batch.set(doc(collection(db, "chats", chat.id, "messages")), {
-          senderId: uid,
-          text: message,
-          createdAt: now,
-        });
+        const messageRef = doc(collection(db, "chats", chat.id, "messages"));
+
+        batch.set(messageRef, { senderId: uid, createdAt: now, ...fields });
+
+        // الصوت في مستند منفصل (بنفس معرّف الرسالة) حتى لا يثقل تحميل المحادثة
+        if (voice) {
+          batch.set(doc(db, "chats", chat.id, "voices", messageRef.id), {
+            senderId: uid,
+            data: voice.data,
+            mime: voice.mime,
+          });
+        }
 
         batch.update(doc(db, "chats", chat.id), {
-          lastMessage: Array.from(message).slice(0, 120).join(""),
+          lastMessage: preview,
           lastMessageAt: now,
           lastSenderId: uid,
           [getReadKey(chat, uid)]: now,
+          // اسمي من ملفي الشخصي (يظهر للطرف الآخر)
+          ...(myName ? { [getNameKey(chat, uid)]: myName } : {}),
         });
 
         // إشعار واحد فقط لكل "دفعة" رسائل غير مقروءة (لتفادي إغراق الطرف الآخر)
@@ -169,7 +173,7 @@ export function ChatProvider({ children }) {
             requestId: chat.id,
             propertyId: String(chat.propertyId || ""),
             propertyTitle: chat.propertyTitle || "",
-            actorName: myName,
+            actorName: myName || "مستخدم",
             appointment: "",
             read: false,
             createdAt: now,
@@ -184,6 +188,60 @@ export function ChatProvider({ children }) {
       } catch (error) {
         console.error("تعذر إرسال الرسالة:", error);
         return { success: false };
+      }
+    },
+    [uid]
+  );
+
+  const sendMessage = useCallback(
+    async (chat, text) => {
+      // نقص بالحروف الكاملة (وليس وحدات UTF-16) حتى لا يُقطع إيموجي في المنتصف
+      const message = Array.from(String(text || "").trim())
+        .slice(0, MAX_MESSAGE_LENGTH)
+        .join("");
+
+      if (!message) return { success: false };
+
+      return commitMessage(chat, {
+        fields: { text: message },
+        preview: Array.from(message).slice(0, 120).join(""),
+      });
+    },
+    [commitMessage]
+  );
+
+  // رسالة صوتية: data = base64 للتسجيل
+  const sendVoice = useCallback(
+    async (chat, { data, mime, duration }) => {
+      if (!data || data.length > MAX_VOICE_BASE64_LENGTH) {
+        return { success: false, reason: "too-large" };
+      }
+
+      return commitMessage(chat, {
+        fields: {
+          text: "",
+          type: "voice",
+          duration: Math.min(61, Math.max(1, Math.round(Number(duration) || 1))),
+        },
+        preview: "🎤 رسالة صوتية",
+        voice: { data, mime },
+      });
+    },
+    [commitMessage]
+  );
+
+  // تحديث اسمي داخل المحادثة لو اتغير في ملفي الشخصي
+  const refreshMyName = useCallback(
+    async (chat) => {
+      const myName = readCachedName();
+      const key = getNameKey(chat, uid);
+
+      if (!uid || !chat?.id || !myName || chat[key] === myName) return;
+
+      try {
+        await updateDoc(doc(db, "chats", chat.id), { [key]: myName });
+      } catch (error) {
+        console.warn("تعذر تحديث الاسم:", error?.code || error);
       }
     },
     [uid]
@@ -212,9 +270,20 @@ export function ChatProvider({ children }) {
       unreadChatsCount,
       getOrCreateChat,
       sendMessage,
+      sendVoice,
+      refreshMyName,
       markChatRead,
     }),
-    [chats, chatsLoaded, unreadChatsCount, getOrCreateChat, sendMessage, markChatRead]
+    [
+      chats,
+      chatsLoaded,
+      unreadChatsCount,
+      getOrCreateChat,
+      sendMessage,
+      sendVoice,
+      refreshMyName,
+      markChatRead,
+    ]
   );
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;

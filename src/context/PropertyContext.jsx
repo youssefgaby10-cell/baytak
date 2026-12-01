@@ -237,6 +237,12 @@ export function PropertyProvider({ children }) {
       delete cleanData.views; // لا نرجّع عدّاد المشاهدات لقيمة قديمة
       delete cleanData.contactPhone; // يُحفظ منفصلاً (للمسجلين فقط)
 
+      // اسم المالك (يظهر في المحادثات): نحدّثه من ملفه الشخصي عند التعديل
+      const editor = getCurrentUser();
+      if (editor?.fullName || editor?.name) {
+        cleanData.ownerName = editor.fullName || editor.name;
+      }
+
       await updateDoc(propertyRef, cleanData);
 
       // تحديث رقم التواصل من ملف المالك (لا يوقف الحفظ لو فشل)
