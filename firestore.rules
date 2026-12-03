@@ -235,7 +235,16 @@ service cloud.firestore {
               && request.resource.data.duration <= 61)
           );
 
-        allow update, delete: if false;
+        // التفاعلات: أي طرف في المحادثة يضيف/يشيل تفاعله هو فقط (حقل reactions)، ولا يتغير شيء آخر
+        allow update: if signedIn() && verified()
+          && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+          && onlyChanges(['reactions'])
+          && request.resource.data.reactions is map
+          && request.resource.data.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([request.auth.uid])
+          && (!(request.auth.uid in request.resource.data.reactions)
+              || request.resource.data.reactions[request.auth.uid] in ['👍', '❤️', '😂', '😮', '😢', '🙏']);
+
+        allow delete: if false;
       }
 
       // تسجيلات الرسائل الصوتية (base64). تُقرأ فقط عند الضغط على تشغيل

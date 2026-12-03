@@ -327,3 +327,31 @@ html.dark-mode .owner-property-stats {
     font-size: 22px;
   }
 }
+
+/* زرار تصدير Excel */
+.owner-export-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 11px 18px;
+  border: 1px solid #16a34a;
+  border-radius: 10px;
+  background: transparent;
+  color: #16a34a;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.owner-export-btn:hover:not(:disabled) {
+  background: #16a34a;
+  color: #fff;
+}
+
+.owner-export-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { downloadXlsx } from "../../utils/xlsxWriter.js";
+import { buildOwnerSheets } from "../../utils/ownerExport.js";
 import { collection, doc, onSnapshot, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../../firebase/firebase";
 import { summarizeByProperty, summarizeReviews } from "../../utils/reviewUtils.js";
@@ -11,6 +13,7 @@ import {
   FaCalendarCheck,
   FaHome,
   FaStar,
+  FaFileExcel,
 } from "react-icons/fa";
 import PropertyCard from "../../components/property/PropertyCard.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
@@ -100,6 +103,21 @@ function MyProperties() {
     };
   };
 
+  // تصدير بيانات المالك (عقاراته + طلبات المعاينة + التقييمات) كملف Excel
+  const handleExport = () => {
+    const sheets = buildOwnerSheets({
+      properties: myProperties,
+      requests: ownerRequests,
+      reviews: myReviews,
+      origin: window.location.origin,
+      isArabic,
+    });
+
+    const today = new Date().toISOString().slice(0, 10);
+
+    downloadXlsx(`baytak-${today}.xlsx`, sheets, { rtl: isArabic });
+  };
+
   const handleDelete = (id) => {
     const confirmDelete = window.confirm(t.deletePropertyConfirm);
     if (!confirmDelete) return;
@@ -162,6 +180,16 @@ function MyProperties() {
           </span>
         </button>
       </div>
+
+      <button
+        type="button"
+        className="owner-export-btn"
+        onClick={handleExport}
+        disabled={myProperties.length === 0}
+      >
+        <FaFileExcel />
+        {isArabic ? "تصدير بياناتي إلى Excel" : "Export my data to Excel"}
+      </button>
 
       <div className="properties-info">
         {t.youHave}

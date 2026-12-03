@@ -13,7 +13,13 @@ import { useAuth } from "../../context/AuthContext.jsx";
 import { useLanguage } from "../../context/LanguageContext.jsx";
 import { useChats } from "../../context/ChatContext.jsx";
 import { useProperties } from "../../context/PropertyContext";
-import { formatChatTime, getOtherParty, isEmojiOnly } from "../../utils/chatUtils.js";
+import {
+  REACTIONS,
+  formatChatTime,
+  getOtherParty,
+  isEmojiOnly,
+  summarizeReactions,
+} from "../../utils/chatUtils.js";
 import EmojiPicker from "../../components/chat/EmojiPicker";
 import VoiceRecorder from "../../components/chat/VoiceRecorder";
 import VoiceMessage from "../../components/chat/VoiceMessage";
@@ -26,7 +32,8 @@ function ChatPage() {
   const { language } = useLanguage();
   const isArabic = language === "ar";
 
-  const { chats, chatsLoaded, sendMessage, sendVoice, refreshMyName, markChatRead } = useChats();
+  const { chats, chatsLoaded, sendMessage, sendVoice, toggleReaction, refreshMyName, markChatRead } =
+    useChats();
   const { notifications, markNotificationRead, properties } = useProperties();
 
   const uid = user?.uid;
@@ -47,6 +54,7 @@ function ChatPage() {
   const bottomRef = useRef(null);
   const textareaRef = useRef(null);
   const [showEmoji, setShowEmoji] = useState(false);
+  const [reactionTarget, setReactionTarget] = useState(null);
 
   // رسائل المحادثة بشكل لحظي (آخر 100 رسالة)
   useEffect(() => {
@@ -123,6 +131,18 @@ function ChatPage() {
     }
 
     setSending(false);
+  };
+
+  // الضغط على فقاعة الرسالة يفتح/يقفل شريط التفاعلات (ما عدا الأزرار والصوت)
+  const handleBubbleClick = (event, messageId) => {
+    if (event.target.closest("button, audio, a")) return;
+
+    setReactionTarget((current) => (current === messageId ? null : messageId));
+  };
+
+  const handleReact = async (message, emoji) => {
+    setReactionTarget(null);
+    await toggleReaction(chatId, message, emoji);
   };
 
   const handleSendVoice = async (voice) => {
@@ -220,6 +240,14 @@ function ChatPage() {
             <div
               key={message.id}
               className={`chat-bubble ${mine ? "mine" : "theirs"}${isEmojiOnly(message.text) ? " emoji-only" : ""}`}
+              onClick={(event) => handleBubbleClick(event, message.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && event.target === event.currentTarget) {
+                  setReactionTarget((current) => (current === message.id ? null : message.id));
+                }
+              }}
+              tabIndex={0}
+              title={isArabic ? "اضغط للتفاعل" : "Tap to react"}
             >
               {message.type === "voice" ? (
                 <VoiceMessage chatId={chatId} message={message} isArabic={isArabic} />
@@ -229,6 +257,37 @@ function ChatPage() {
                 </span>
               )}
               <small>{formatChatTime(message.createdAt, isArabic)}</small>
+
+              {summarizeReactions(message.reactions, uid).length > 0 && (
+                <div className="chat-reactions">
+                  {summarizeReactions(message.reactions, uid).map((item) => (
+                    <button
+                      key={item.emoji}
+                      type="button"
+                      className={item.mine ? "reaction-pill mine" : "reaction-pill"}
+                      onClick={() => handleReact(message, item.emoji)}
+                      aria-label={`${item.emoji} ${item.count}`}
+                    >
+                      {item.emoji} {item.count > 1 ? item.count : ""}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {reactionTarget === message.id && (
+                <div className="reaction-bar" role="group" aria-label={isArabic ? "التفاعلات" : "Reactions"}>
+                  {REACTIONS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => handleReact(message, emoji)}
+                      aria-label={emoji}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}

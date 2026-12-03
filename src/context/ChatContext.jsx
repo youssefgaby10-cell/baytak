@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import {
+  FieldPath,
   collection,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -18,6 +20,7 @@ import {
   getNameKey,
   getReadKey,
   isChatUnread,
+  REACTIONS,
   recipientHasPendingFromMe,
 } from "../utils/chatUtils.js";
 
@@ -230,6 +233,31 @@ export function ChatProvider({ children }) {
     [commitMessage]
   );
 
+  // تفاعل سريع على رسالة (الضغط على نفس التفاعل مرة ثانية يشيله)
+  const toggleReaction = useCallback(
+    async (chatId, message, emoji) => {
+      if (!uid || !chatId || !message?.id || !REACTIONS.includes(emoji)) {
+        return { success: false };
+      }
+
+      const mine = message.reactions?.[uid];
+
+      try {
+        await updateDoc(
+          doc(db, "chats", chatId, "messages", message.id),
+          new FieldPath("reactions", uid),
+          mine === emoji ? deleteField() : emoji
+        );
+
+        return { success: true };
+      } catch (error) {
+        console.error("تعذر حفظ التفاعل:", error);
+        return { success: false };
+      }
+    },
+    [uid]
+  );
+
   // تحديث اسمي داخل المحادثة لو اتغير في ملفي الشخصي
   const refreshMyName = useCallback(
     async (chat) => {
@@ -271,6 +299,7 @@ export function ChatProvider({ children }) {
       getOrCreateChat,
       sendMessage,
       sendVoice,
+      toggleReaction,
       refreshMyName,
       markChatRead,
     }),
@@ -281,6 +310,7 @@ export function ChatProvider({ children }) {
       getOrCreateChat,
       sendMessage,
       sendVoice,
+      toggleReaction,
       refreshMyName,
       markChatRead,
     ]

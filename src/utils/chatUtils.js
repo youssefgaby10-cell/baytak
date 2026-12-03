@@ -92,3 +92,21 @@ export function isEmojiOnly(text) {
 
   return graphemes.every((grapheme) => /\p{Extended_Pictographic}/u.test(grapheme));
 }
+
+// التفاعلات المسموحة (نفس القائمة في firestore.rules)
+export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+// تجميع تفاعلات رسالة: [{ emoji, count, mine }] بنفس ترتيب القائمة
+export function summarizeReactions(reactions, uid) {
+  const counts = {};
+
+  Object.values(reactions || {}).forEach((emoji) => {
+    if (REACTIONS.includes(emoji)) counts[emoji] = (counts[emoji] || 0) + 1;
+  });
+
+  return REACTIONS.filter((emoji) => counts[emoji]).map((emoji) => ({
+    emoji,
+    count: counts[emoji],
+    mine: reactions?.[uid] === emoji,
+  }));
+}
