@@ -9,7 +9,8 @@ const SITE_URL = (process.env.SITE_URL || "https://baytak-7di4.vercel.app").repl
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "baytak-6bf35";
 const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), "..", "public", "sitemap.xml");
 
-const STATIC_PATHS = ["/", "/login", "/register"];
+// الصفحة الرئيسية فقط. صفحتا الدخول والتسجيل رفيعتان (محتوى قليل) فلا نطلب فهرستهما
+const STATIC_PATHS = ["/"];
 
 const escapeXml = (value) =>
   String(value)

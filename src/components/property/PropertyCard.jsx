@@ -61,7 +61,17 @@ function PropertyCard({
         </div>
 
         <div className="property-title">
-          {property.title}
+          {/* رابط حقيقي ليراه محرك البحث، والتنقل داخل التطبيق يتم بدون تحميل الصفحة */}
+          <a
+            href={`/property/${property.id}`}
+            onClick={(event) => {
+              event.preventDefault();
+              navigate(`/property/${property.id}`, { state: property });
+            }}
+            style={{ color: "inherit", textDecoration: "none" }}
+          >
+            {property.title}
+          </a>
         </div>
 
         <div className="property-location">

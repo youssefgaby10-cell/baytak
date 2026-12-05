@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/property/:id",
+      "destination": "/api/property?id=:id"
+    },
+    {
       "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
