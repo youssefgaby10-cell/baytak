@@ -67,6 +67,7 @@ function PropertyDetails() {
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [contactPhone, setContactPhone] = useState("");
   const touchStartX = useRef(null);
+  const sendingRequestRef = useRef(false); // يمنع إرسال طلب المعاينة مرتين
 
   // الرابط /property/:id هو المصدر الأساسي، وlocation.state احتياطي (الرابط القديم)
   const wantedId = routeId ?? routeState?.id;
@@ -182,8 +183,6 @@ function PropertyDetails() {
   const accountType = user?.accountType;
   const isTenant =
     accountType === "مستأجر" || accountType === "tenant";
-
-  const sendingRequestRef = useRef(false);
 
   const submitViewingRequest = async () => {
     if (sendingRequestRef.current) return;
